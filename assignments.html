@@ -511,7 +511,46 @@ function renderToday() {
     (done.length ? `<p class="lead" style="margin-top:6px">Already turned in today: ${done.map(r => `${esc(r.c)} ${nameTxt(r)}`).join(" · ")}</p>` : "") +
     `<h2>Not turned in: ${span} <span class="badge s-miss"><span class="sym">✕</span>${back.length}</span></h2>
      <p class="lead">The last 3 weekdays (and the weekend between), newest first, with what the syllabus says about doing it late.</p>` +
-    (back.length ? back.map(r => line(r, true)).join("") : `<div class="empty">Nothing missed in the last 3 weekdays.</div>`);
+    (back.length ? back.map(r => line(r, true)).join("") : `<div class="empty">Nothing missed in the last 3 weekdays.</div>`) +
+    upcoming(day1, mine, isDone);
+}
+// Coming up: tomorrow; the rest of this week (at least 3 days out); big exams and projects through finals.
+let CFG = null, cfgAsked = false;
+function loadCfg() {
+  if (cfgAsked) return; cfgAsked = true;
+  fetch(`https://api.github.com/repos/${encodeURIComponent(conn.owner)}/${encodeURIComponent(conn.repo)}/contents/config.json?t=${Date.now()}`,
+    {headers: {"Accept":"application/vnd.github.raw+json","Authorization":"Bearer " + conn.token}, cache: "no-store"})
+    .then(r => r.ok ? r.json() : null).then(c => { CFG = c; if (st.queue === "today") render(); }).catch(() => {});
+}
+function upcoming(day1, mine, isDone) {
+  loadCfg();
+  const tom1 = new Date(day1.getTime() + DAYMS);
+  const sun = new Date(day1); sun.setDate(sun.getDate() + ((7 - day1.getDay()) % 7)); // end of Sunday this week (Sun = end of week)
+  const weekEnd = new Date(Math.max(sun.getTime() + DAYMS, day1.getTime() + 3 * DAYMS));
+  const open = ROWS.filter(r => mine(r) && !r.x && r.due && !isDone(r));
+  const tomorrow = open.filter(r => r.due >= day1 && r.due < tom1).sort((a, b) => a.due - b.due);
+  const week = open.filter(r => r.due >= tom1 && r.due < weekEnd).sort((a, b) => a.due - b.due);
+  const sem = (CFG && CFG.semester) || {}, horizon = sem.finals_end ? new Date(sem.finals_end + "T23:59") : new Date(day1.getTime() + 21 * DAYMS);
+  const BIG = /\b(final|exam|midterm|project|presentation|report|paper|essay)\b/i;
+  const big = open.filter(r => r.due >= day1 && r.due <= horizon && (BIG.test(r.n) || (r.p || 0) >= 50)).map(r => ({ c: r.c, n: r.n, u: r.u, at: r.due, src: "Canvas" }));
+  for (const e of (CFG && CFG.exams) || []) {
+    if (st.cls && e.course !== st.cls) continue;
+    const at = new Date(e.at.length > 10 ? e.at : e.at + "T12:00"), dateOnly = e.at.length <= 10;
+    if (at < new Date(day1.getTime() - DAYMS)) continue;
+    const dup = big.find(b => b.c === e.course && /final|exam/i.test(b.n) && Math.abs(b.at - at) < 2 * DAYMS);
+    if (dup) { dup.note = e.confirmed ? "" : e.note; continue; }
+    big.push({ c: e.course, n: e.title, at, dateOnly, src: e.confirmed ? "" : "unconfirmed", note: e.confirmed ? "" : e.note });
+  }
+  big.sort((a, b) => a.at - b.at);
+  const row = r => `<div class="q"><div></div><div><div class="ttl">${badge(r.status)}<span class="cls">${esc(r.c)}</span><span class="name">${nameTxt(r)}</span>${markBox(r)}</div>
+    <div class="meta"><span>Due <b>${fmtDay(r.due)} ${fmtTime(r.due)}</b></span>${r.p ? `<span>${+r.p} pts</span>` : ""}</div></div></div>`;
+  const wkLabel = `${fmtDay(tom1)} – ${fmtDay(new Date(weekEnd.getTime() - 1))}`;
+  return `<h2 style="margin-top:22px">Coming up</h2>
+    <h3 style="font-size:15px;margin:10px 0 4px">Tomorrow, ${fmtDay(day1)} (${tomorrow.length})</h3>${tomorrow.length ? tomorrow.map(row).join("") : `<div class="empty">Nothing due tomorrow.</div>`}
+    <h3 style="font-size:15px;margin:14px 0 4px">Rest of the week: ${wkLabel} (${week.length})</h3>${week.length ? week.map(row).join("") : `<div class="empty">Nothing else due this week.</div>`}
+    <h3 style="font-size:15px;margin:14px 0 4px">Big ones: exams &amp; projects through finals (${big.length})</h3>
+    ${big.length ? `<table class="ct"><tbody>${big.map(b => `<tr><td style="white-space:nowrap"><b>${fmtDay(b.at)}</b>${b.dateOnly ? "" : `<div class="sub">${fmtTime(b.at)}</div>`}</td><td class="c">${esc(b.c)}</td>
+      <td class="n">${b.u ? `<a href="${esc(b.u)}" target="_blank" rel="noopener">${esc(b.n)}</a>` : esc(b.n)}${b.src === "unconfirmed" ? ` <span class="tag" title="Not confirmed">?</span>` : ""}${b.note ? `<div class="sub">${esc(b.note)}</div>` : ""}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No big exams or projects found.</div>`}`;
 }
 
 // ---------- events ----------
