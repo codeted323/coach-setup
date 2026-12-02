@@ -182,7 +182,8 @@ body.markup label.mk{display:none}
 
   <div class="panel controls">
     <div class="presets" role="group" aria-label="Quick views">
-      <button class="chip qbtn" id="queueBtn" aria-pressed="false">Work queue</button>
+      <button class="chip qbtn" id="todayBtn" aria-pressed="false">As of today</button>
+      <button class="chip qbtn" id="queueBtn" aria-pressed="false">Late priority queue</button>
       <button class="chip preset" data-preset="all">Everything</button>
       <button class="chip preset" data-preset="turnedin">Turned in this week</button>
       <button class="chip preset" data-preset="missing">Missing</button>
@@ -378,11 +379,13 @@ function render() {
   $("#compactBtn").textContent = "Compact: " + (st.compact ? "On" : "Off"); $("#compactBtn").setAttribute("aria-pressed", String(!!st.compact));
   if (st.queue) $("#compactArea").innerHTML = "";
   document.body.classList.toggle("queue-on", !!st.queue);
-  $("#queueBtn").setAttribute("aria-pressed", String(!!st.queue));
+  if (st.queue === true) st.queue = "late"; // older saved setting
+  $("#queueBtn").setAttribute("aria-pressed", String(st.queue === "late"));
+  $("#todayBtn").setAttribute("aria-pressed", String(st.queue === "today"));
   if (st.queue) {
     document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", "false"));
     $("#fClass").value = st.cls;
-    return renderQueue();
+    return st.queue === "today" ? renderToday() : renderQueue();
   }
   document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.preset === st.preset)));
   document.querySelectorAll("[data-status]").forEach(b => b.setAttribute("aria-pressed", String(st.statuses.includes(b.dataset.status))));
@@ -456,20 +459,25 @@ const MARKABLE = ["due", "miss", "unk", "mark"];
 const markBox = r => r.u && MARKABLE.includes(r.status) ? `<label class="mk" title="Check off when it's done but Canvas doesn't show it yet"><input type="checkbox" data-mark="${esc(r.u)}" ${r.status === "mark" ? "checked" : ""}> done</label>` : "";
 function renderQueue() {
   const Q = (D.triage || []).filter(r => !st.cls || r.c === st.cls || (st.cls === "MA2160" && r.c === "Calc Lab"));
-  const sure = Q.filter(r => r.verdict === "sure"), check = Q.filter(r => r.verdict === "check"), no = Q.filter(r => r.verdict === "no");
+  const sure = Q.filter(r => r.verdict === "sure"), no = Q.filter(r => r.verdict === "no");
+  const CS = { suggested: () => 0, recent: (a, b) => new Date(b.due || 0) - new Date(a.due || 0), oldest: (a, b) => new Date(a.due || 0) - new Date(b.due || 0),
+    cls: (a, b) => a.c.localeCompare(b.c) || new Date(b.due || 0) - new Date(a.due || 0), worth: (a, b) => (b.value || 0) - (a.value || 0) };
+  const check = Q.filter(r => r.verdict === "check").sort(CS[st.checkSort] || CS.suggested).map((r, i) => ({ ...r, rank: i + 1 }));
   const open = sure.filter(r => !(r.u && pend[r.u] && pend[r.u].done));
   const waiting = ROWS.filter(r => r.status === "mark" && (!st.cls || r.c === st.cls));
   const C = !!st.compact, mk = document.body.classList.contains("markup");
   $("#queue").classList.toggle("ctq", C);
   $("#summary").innerHTML = `<b>${open.length} to do</b> <span class="badge s-ok"><span class="sym">✓</span>Can still earn points</span> ${sure.length}
     <span class="badge s-unk"><span class="sym">?</span>Ask first</span> ${check.length} <span class="badge s-exc"><span class="sym">–</span>Won't count</span> ${no.length}`;
-  $("#filterline").textContent = `Work queue${st.cls ? " · " + st.cls : ""} · ${open.length} to do · data as of ${NOW.toLocaleString(undefined, {weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}`;
+  $("#filterline").textContent = `Late priority queue${st.cls ? " · " + st.cls : ""} · ${open.length} to do · data as of ${NOW.toLocaleString(undefined, {weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}`;
   $("#queue").innerHTML = (Q.length ? "" : `<div class="empty">No late or missing work. Nice.</div>`) +
     (sure.length ? `<h2>Do these now <span class="badge s-ok"><span class="sym">✓</span>${sure.length}</span></h2>
       <p class="lead">Late work the syllabus still gives points for, best payoff first. Items required to pass come first, then anything whose late window closes in 3 days, then by grade impact weighted by credit hours.</p>
       ${C ? compactQueue(sure, true, mk) : sure.map(r => qItem(r, true)).join("")}` : "") +
     (check.length ? `<h2>Ask or check first <span class="badge s-unk"><span class="sym">?</span>${check.length}</span></h2>
       <p class="lead">These might count. Each one says what to check. Do the quick check before spending time on the work.</p>
+      <label class="legend" style="display:inline-flex;gap:6px;align-items:center;margin:0 0 8px">Sort <select id="checkSort">
+        ${[["suggested","Suggested"],["recent","Most recently due"],["oldest","Oldest due first"],["cls","Class"],["worth","Biggest grade impact"]].map(([v, t]) => `<option value="${v}"${(st.checkSort || "suggested") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
       ${C ? compactQueue(check, true, mk) : check.map(r => qItem(r, true)).join("")}` : "") +
     (waiting.length ? `<h2>Marked done, waiting on Canvas <span class="badge s-ok"><span class="sym">☑</span>${waiting.length}</span></h2>
       <p class="lead">Checked off here or in Discord. They stay off the lists and reports until Canvas shows them; uncheck one if it isn't actually done.</p>
@@ -478,10 +486,39 @@ function renderQueue() {
       <p class="lead">The syllabus rules these out. Only an excused absence or emergency would change that.</p>${C ? compactQueue(no, false, mk) : no.map(r => qItem(r, false)).join("")}</details>` : "");
 }
 
+// ---------- as of today: due today + not turned in from the last 3 weekdays (weekend included) ----------
+function renderToday() {
+  const now = new Date(), day0 = new Date(now); day0.setHours(0, 0, 0, 0);
+  const day1 = new Date(day0.getTime() + DAYMS);
+  let from = new Date(day0), n = 0; while (n < 3) { from = new Date(from.getTime() - DAYMS); from.setHours(0, 0, 0, 0); const w = from.getDay(); if (w > 0 && w < 6) n++; }
+  const mine = r => !st.cls || r.c === st.cls || (st.cls === "MA2160" && r.c === "Calc Lab");
+  const T = {}; for (const t of D.triage || []) if (t.u) T[t.u] = t;
+  const isDone = r => ["ok", "late", "mark"].includes(r.status) || !!(r.u && pend[r.u] && pend[r.u].done);
+  const today = ROWS.filter(r => mine(r) && !r.x && r.due && r.due >= day0 && r.due < day1).sort((a, b) => a.due - b.due);
+  const todo = today.filter(r => !isDone(r)), done = today.filter(isDone);
+  const back = ROWS.filter(r => mine(r) && !r.x && r.due && r.due >= from && r.due < day0 && !isDone(r)).sort((a, b) => b.due - a.due);
+  const V = { sure: '<span class="badge s-ok"><span class="sym">✓</span>Can still earn points</span>', check: '<span class="badge s-unk"><span class="sym">?</span>Ask first</span>', no: '<span class="badge s-exc"><span class="sym">–</span>Won\'t count</span>' };
+  const line = (r, showTriage) => { const t = T[r.u];
+    return `<div class="q"><div></div><div><div class="ttl">${badge(r.status)}<span class="cls">${esc(r.c)}</span><span class="name">${nameTxt(r)}</span>${markBox(r)}</div>
+      <div class="meta"><span>Due <b>${fmtDay(r.due)} ${fmtTime(r.due)}</b></span>${showTriage && t ? V[t.verdict] || "" : ""}${showTriage && t && t.verdict !== "no" && t.until ? `<span>Late window until <b>${fmtDay(new Date(t.until))}</b></span>` : ""}</div>
+      ${showTriage && t ? `<div class="why">${esc(t.why)}</div>${t.action ? `<div class="act">→ ${esc(t.action)}</div>` : ""}` : ""}</div></div>`; };
+  const span = `${fmtDay(from)} – ${fmtDay(new Date(day0.getTime() - 1))}`;
+  $("#summary").innerHTML = `<b>${todo.length} due today</b> · <b>${back.length}</b> not turned in from ${span}`;
+  $("#filterline").textContent = `As of today${st.cls ? " · " + st.cls : ""} · data as of ${NOW.toLocaleString(undefined, {weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}`;
+  $("#queue").innerHTML =
+    `<h2>Due today <span class="badge s-due"><span class="sym">○</span>${todo.length}</span></h2>` +
+    (todo.length ? todo.map(r => line(r, false)).join("") : `<div class="empty">Nothing left due today.</div>`) +
+    (done.length ? `<p class="lead" style="margin-top:6px">Already turned in today: ${done.map(r => `${esc(r.c)} ${nameTxt(r)}`).join(" · ")}</p>` : "") +
+    `<h2>Not turned in: ${span} <span class="badge s-miss"><span class="sym">✕</span>${back.length}</span></h2>
+     <p class="lead">The last 3 weekdays (and the weekend between), newest first, with what the syllabus says about doing it late.</p>` +
+    (back.length ? back.map(r => line(r, true)).join("") : `<div class="empty">Nothing missed in the last 3 weekdays.</div>`);
+}
+
 // ---------- events ----------
 document.addEventListener("click", e => {
   const p = e.target.closest("[data-preset]"); if (p) { st.queue = false; return applyPreset(p.dataset.preset); }
-  if (e.target.closest("#queueBtn")) { st.queue = !st.queue; return render(); }
+  if (e.target.closest("#queueBtn")) { st.queue = st.queue === "late" ? false : "late"; return render(); }
+  if (e.target.closest("#todayBtn")) { st.queue = st.queue === "today" ? false : "today"; return render(); }
   const s = e.target.closest("[data-status]"); if (s) { const k = s.dataset.status; st.statuses = st.statuses.includes(k) ? st.statuses.filter(x => x !== k) : [...st.statuses, k]; st.preset = "custom"; return render(); }
   const h = e.target.closest("[data-sort]"); if (h) { const k = h.dataset.sort; if (st.sort === k) st.dir = st.dir === "asc" ? "desc" : "asc"; else { st.sort = k; st.dir = ["due","sub","late"].includes(k) ? "desc" : "asc"; } return render(); }
 });
@@ -489,6 +526,7 @@ $("#fClass").onchange = e => { st.cls = e.target.value; if (!st.queue) st.preset
 document.addEventListener("change", e => { const u = e.target.dataset && e.target.dataset.mark; if (!u) return;
   const it = D.items.find(i => i.u === u) || (D.triage || []).find(r => r.u === u) || {};
   setMark(u, e.target.checked, it); });
+document.addEventListener("change", e => { if (e.target.id === "checkSort") { st.checkSort = e.target.value; render(); } });
 $("#fType").onchange = e => { st.type = e.target.value; st.preset = "custom"; render(); };
 $("#fRange").onchange = e => { st.range = e.target.value; if (st.preset !== "turnedin") st.preset = "custom"; render(); };
 $("#fFrom").onchange = e => { st.from = e.target.value; render(); };
