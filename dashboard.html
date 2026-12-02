@@ -616,7 +616,15 @@ function showLogin(msg) {
   <section style="max-width:520px"><h2>Unlock</h2>
   <label class="small muted">GitHub owner</label><input id="gO" style="width:100%;margin:2px 0 8px;padding:8px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--surface-1);color:var(--text-primary)">
   <label class="small muted">Repo</label><input id="gR" style="width:100%;margin:2px 0 8px;padding:8px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--surface-1);color:var(--text-primary)">
-  <label class="small muted">Fine-grained token (Contents: read on canvas-coach is enough)</label><input id="gT" type="password" style="width:100%;margin:2px 0 8px;padding:8px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--surface-1);color:var(--text-primary)">
+  <label class="small muted">Fine-grained token (Contents: read on canvas-coach is enough)</label><details style="margin:2px 0 8px;font-size:13px"><summary style="cursor:pointer;color:var(--ink2,inherit)">ⓘ How do I get a token?</summary>
+<ol style="margin:6px 0 0;padding-left:20px;line-height:1.55">
+<li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> (signed in as Codeted323).</li>
+<li>Name it for this browser (e.g. "Coach pages - Chrome") and pick an expiration.</li>
+<li>Repository access: <b>Only select repositories</b> → <b>canvas-coach</b>.</li>
+<li>Permissions → Repository: <b>Contents: Read-only</b> and <b>Actions: Read and write</b> (for Refresh and the done checkboxes).</li>
+<li><b>Generate token</b>, copy it, paste it here, and tick <b>Remember on this device</b>.</li>
+</ol>
+<div style="margin-top:4px">One token per browser is fine; it also unlocks every Coach page. Expired? Make a new one the same way. Old ones: delete at <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Fine-grained tokens</a>.</div></details><input id="gT" type="password" style="width:100%;margin:2px 0 8px;padding:8px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--surface-1);color:var(--text-primary)">
   <label class="small"><input type="checkbox" id="gM"> Remember on this device</label>
   <div style="margin-top:10px"><button class="chip" id="gGo" aria-pressed="true">Load my dashboard</button></div>
   <p class="small" id="gMsg" style="color:var(--crit-ink)">${msg || ""}</p></section>`;

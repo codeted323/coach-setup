@@ -97,7 +97,15 @@ const ago = iso => { if (!iso) return "never"; const m = Math.round((Date.now() 
 function showLogin(msg) {
   $("#app").hidden = true; const L = $("#login"); L.hidden = false;
   L.innerHTML = `<div class="panel"><p class="asof">Unlock with the same GitHub token as the Assignments page.</p>
-  <label class="legend">Fine-grained token</label><input id="gT" type="password" style="width:100%;margin:4px 0">
+  <label class="legend">Fine-grained token</label><details style="margin:2px 0 8px;font-size:13px"><summary style="cursor:pointer;color:var(--ink2,inherit)">ⓘ How do I get a token?</summary>
+<ol style="margin:6px 0 0;padding-left:20px;line-height:1.55">
+<li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> (signed in as Codeted323).</li>
+<li>Name it for this browser (e.g. "Coach pages - Chrome") and pick an expiration.</li>
+<li>Repository access: <b>Only select repositories</b> → <b>canvas-coach</b>.</li>
+<li>Permissions → Repository: <b>Contents: Read-only</b> and <b>Actions: Read and write</b> (for Refresh and the done checkboxes).</li>
+<li><b>Generate token</b>, copy it, paste it here, and tick <b>Remember on this device</b>.</li>
+</ol>
+<div style="margin-top:4px">One token per browser is fine; it also unlocks every Coach page. Expired? Make a new one the same way. Old ones: delete at <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Fine-grained tokens</a>.</div></details><input id="gT" type="password" style="width:100%;margin:4px 0">
   <label class="legend" style="display:block;margin:4px 0 10px"><input type="checkbox" id="gM" checked> Remember on this device</label>
   <button class="btn primary" id="gGo">Unlock</button><p style="color:var(--miss-fg);font-size:14px">${esc(msg || "")}</p></div>`;
   $("#gGo").onclick = () => { conn = { owner: conn.owner || "codeted323", repo: conn.repo || "canvas-coach", token: $("#gT").value.trim() };

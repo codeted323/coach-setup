@@ -596,7 +596,15 @@ function showLogin(msg) {
   $("#app").hidden = true; const L = $("#login"); L.hidden = false;
   L.innerHTML = `<h1>Assignments</h1><p class="asof">Grades stay in your private repo. Unlock with the same GitHub token as the setup page.</p>
   <div class="panel"><label class="legend">GitHub owner</label><input id="gO"><label class="legend">Repo</label><input id="gR">
-  <label class="legend">Fine-grained token</label><input id="gT" type="password"><label class="legend" style="display:block;margin:4px 0 10px"><input type="checkbox" id="gM" style="width:auto"> Remember on this device</label>
+  <label class="legend">Fine-grained token</label><details style="margin:2px 0 8px;font-size:13px"><summary style="cursor:pointer;color:var(--ink2,inherit)">ⓘ How do I get a token?</summary>
+<ol style="margin:6px 0 0;padding-left:20px;line-height:1.55">
+<li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> (signed in as Codeted323).</li>
+<li>Name it for this browser (e.g. "Coach pages - Chrome") and pick an expiration.</li>
+<li>Repository access: <b>Only select repositories</b> → <b>canvas-coach</b>.</li>
+<li>Permissions → Repository: <b>Contents: Read-only</b> and <b>Actions: Read and write</b> (for Refresh and the done checkboxes).</li>
+<li><b>Generate token</b>, copy it, paste it here, and tick <b>Remember on this device</b>.</li>
+</ol>
+<div style="margin-top:4px">One token per browser is fine; it also unlocks every Coach page. Expired? Make a new one the same way. Old ones: delete at <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Fine-grained tokens</a>.</div></details><input id="gT" type="password"><label class="legend" style="display:block;margin:4px 0 10px"><input type="checkbox" id="gM" style="width:auto"> Remember on this device</label>
   <button class="btn primary" id="gGo">Load assignments</button><p id="gMsg" style="color:var(--miss-fg);font-size:14px">${esc(msg || "")}</p></div>`;
   $("#gO").value = conn.owner || "codeted323"; $("#gR").value = conn.repo || "canvas-coach"; $("#gT").value = conn.token || ""; $("#gM").checked = !!conn.token;
   $("#gGo").onclick = async () => {
